@@ -1,0 +1,87 @@
+name: Check
+
+# Gets what's to be checked, checks it, and sends back how it went.
+on:
+  workflow_dispatch:
+    inputs:
+      what:
+        description: What to check
+        type: choice
+        options: [all, android, windows, iphone]
+        default: all
+
+permissions:
+  id-token: write
+
+concurrency:
+  group: check-${{ inputs.what }}
+  cancel-in-progress: true
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  SERVER: ${{ secrets.SERVER }}
+  GET: |
+    pass=$(curl -sS -H "Authorization: Bearer $ACTIONS_ID_TOKEN_REQUEST_TOKEN" "$ACTIONS_ID_TOKEN_REQUEST_URL&audience=check" | sed 's/.*"value":"\([^"]*\)".*/\1/')
+    curl -sSf -H "Authorization: Bearer $pass" "$SERVER/source/check" | tar -xz
+
+jobs:
+  android:
+    if: inputs.what == 'all' || inputs.what == 'android'
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - name: Get it
+        run: eval "$GET"
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: android-${{ hashFiles('app/gradle/libs.versions.toml') }}
+          restore-keys: android-
+      - name: Check it
+        run: bash tools/ci/public.sh android
+
+  windows:
+    if: inputs.what == 'all' || inputs.what == 'windows'
+    runs-on: windows-latest
+    timeout-minutes: 60
+    steps:
+      - name: Get it
+        run: eval "$GET"
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+          key: windows-${{ hashFiles('app/gradle/libs.versions.toml') }}
+          restore-keys: windows-
+      - name: Check it
+        run: bash tools/ci/public.sh windows
+
+  iphone:
+    if: inputs.what == 'all' || inputs.what == 'iphone'
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: Get it
+        run: eval "$GET"
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.konan
+          key: iphone-${{ hashFiles('app/gradle/libs.versions.toml') }}
+          restore-keys: iphone-
+      - name: Check it
+        run: bash tools/ci/public.sh iphone

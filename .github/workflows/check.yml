@@ -7,7 +7,7 @@ on:
       what:
         description: What to check
         type: choice
-        options: [all, android, windows, iphone]
+        options: [all, android, windows, iphone, iphone-app]
         default: all
 
 permissions:
@@ -85,3 +85,23 @@ jobs:
           restore-keys: iphone-
       - name: Check it
         run: bash tools/ci/public.sh iphone
+
+  iphone-app:
+    if: inputs.what == 'all' || inputs.what == 'iphone-app'
+    runs-on: macos-26
+    timeout-minutes: 90
+    steps:
+      - name: Get it
+        run: eval "$GET"
+      - uses: actions/setup-java@v5
+        with: { distribution: temurin, java-version: "21" }
+      - uses: actions/cache@v5
+        with:
+          path: |
+            ~/.gradle/caches/modules-2
+            ~/.gradle/wrapper
+            ~/.konan
+          key: iphone-${{ hashFiles('app/gradle/libs.versions.toml') }}
+          restore-keys: iphone-
+      - name: Check it
+        run: bash tools/ci/public.sh iphone-app

@@ -1,0 +1,27 @@
+# Checks an app on a simulated iPhone. What's checked comes in locked and what was found goes back locked: only this file
+# and phone.sh can be read here.
+name: Phone
+on:
+  push:
+    branches: [phone]
+permissions:
+  contents: write
+concurrency:
+  group: phone
+  cancel-in-progress: true
+jobs:
+  check:
+    runs-on: xcode-27
+    timeout-minutes: 60
+    env:
+      DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: .lock
+          key: phone-lock-1
+      - name: Check
+        env:
+          TOKEN: ${{ github.token }}
+        run: bash phone.sh

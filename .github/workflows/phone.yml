@@ -13,6 +13,10 @@ jobs:
   check:
     runs-on: xcode-27
     timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        n: [1, 2]
     env:
       DEVELOPER_DIR: /Applications/Xcode_27.2.app/Contents/Developer
     steps:
@@ -24,4 +28,5 @@ jobs:
       - name: Check
         env:
           TOKEN: ${{ github.token }}
+          N: ${{ matrix.n }}
         run: bash phone.sh

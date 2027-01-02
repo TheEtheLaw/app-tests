@@ -2,6 +2,9 @@
 # Unlocks what came in (in.bin), runs it, and sends back what it found, locked. The first run makes the lock. Then it waits a
 # while for more (in.bin on the branch phone-in), so that a small change doesn't need a new Mac.
 set -u
+export N=${N:-1}
+OUT=phone-out
+[ "$N" = 1 ] || OUT=phone-out-$N
 O=/opt/homebrew/opt/openssl@3/bin/openssl
 [ -x "$O" ] || O=openssl
 HERE=$PWD
@@ -29,10 +32,10 @@ mkdir -p "$W"
 # back: what's found so far, locked, sent back.
 back() {
     tar czf ../out.tgz out
-    "$O" cms -encrypt -binary -aes-256-cbc -outform DER -in ../out.tgz -out ../out.bin ci/back.pem && send phone-out ../out.bin
+    "$O" cms -encrypt -binary -aes-256-cbc -outform DER -in ../out.tgz -out ../out.bin ci/back.pem && send "$OUT" ../out.bin
 }
 export -f send back
-export O TOKEN
+export O OUT TOKEN
 # once FILE: what's in it, on top of what was there.
 once() {
     "$O" cms -decrypt -binary -inform DER -in "$1" -inkey "$HERE/.lock/key.pem" -out "$W.tgz" || { echo "It doesn't open."; return 1; }

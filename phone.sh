@@ -31,7 +31,8 @@ W="$RUNNER_TEMP/w"
 mkdir -p "$W"
 # back: what's found so far, locked, sent back.
 back() {
-    tar czf ../out.tgz out
+    find out -name "*.mp4" -size +70M -delete 2> /dev/null # (GitHub takes no file over 100 MB)
+    tar czf ../out.tgz --exclude '*.xcresult' out
     "$O" cms -encrypt -binary -aes-256-cbc -outform DER -in ../out.tgz -out ../out.bin ci/back.pem && send "$OUT" ../out.bin
 }
 export -f send back
@@ -55,6 +56,7 @@ once() {
 last() { git ls-remote origin refs/heads/phone-in | cut -f1; }
 SEEN=$(last)
 once in.bin
+[ -f "$W/out/none" ] && { echo "Nothing for this one."; exit 0; }
 IDLE=0
 while [ $SECONDS -lt 3200 ] && [ $IDLE -lt 900 ]; do
     NOW=$(last)

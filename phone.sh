@@ -1,8 +1,10 @@
 #!/bin/bash
-# Unlocks what came in (in.bin), runs it, and sends back what it found, locked. The first run makes the lock.
+# Unlocks what came in (in.bin), runs it, and sends back what it found, locked. The first run makes the lock. Then it waits a
+# while for more (in.bin on the branch phone-in), so that a small change doesn't need a new Mac.
 set -u
 O=/opt/homebrew/opt/openssl@3/bin/openssl
 [ -x "$O" ] || O=openssl
+HERE=$PWD
 # send BRANCH FILE: one file, on a branch of its own (each one takes the last one's place).
 send() {
     local d
@@ -24,20 +26,42 @@ fi
 [ -f in.bin ] || { echo "Nothing came."; exit 0; }
 W="$RUNNER_TEMP/w"
 mkdir -p "$W"
-"$O" cms -decrypt -binary -inform DER -in in.bin -inkey .lock/key.pem -out "$W/in.tgz" || { echo "It doesn't open."; exit 1; }
-tar xzf "$W/in.tgz" -C "$W"
-cd "$W" || exit 1
 # back: what's found so far, locked, sent back.
 back() {
-    tar czf out.tgz out
-    "$O" cms -encrypt -binary -aes-256-cbc -outform DER -in out.tgz -out out.bin ci/back.pem && send phone-out out.bin
+    tar czf ../out.tgz out
+    "$O" cms -encrypt -binary -aes-256-cbc -outform DER -in ../out.tgz -out ../out.bin ci/back.pem && send phone-out ../out.bin
 }
-mkdir -p out
 export -f send back
 export O TOKEN
-bash ci/run.sh > out/all.txt 2>&1
-GOOD=$?
-echo "$GOOD" > out/done.txt
-back
-[ $GOOD = 0 ] && echo "All good." || echo "Something's not right."
-exit $GOOD
+# once FILE: what's in it, on top of what was there.
+once() {
+    "$O" cms -decrypt -binary -inform DER -in "$1" -inkey "$HERE/.lock/key.pem" -out "$W.tgz" || { echo "It doesn't open."; return 1; }
+    rm -rf "$W.new"
+    mkdir "$W.new"
+    tar xzf "$W.tgz" -C "$W.new"
+    rsync -a --delete --exclude /build --exclude /out "$W.new/" "$W/"
+    cd "$W" || return 1
+    rm -rf out
+    mkdir out
+    bash ci/run.sh > out/all.txt 2>&1
+    echo $? > out/done.txt
+    back
+    echo "$(date +%T) done: $(cat out/done.txt)"
+    cd "$HERE" || return 1
+}
+last() { git ls-remote origin refs/heads/phone-in | cut -f1; }
+SEEN=$(last)
+once in.bin
+IDLE=0
+while [ $SECONDS -lt 3200 ] && [ $IDLE -lt 900 ]; do
+    NOW=$(last)
+    if [ -n "$NOW" ] && [ "$NOW" != "$SEEN" ]; then
+        SEEN=$NOW
+        git fetch -q origin phone-in && git show FETCH_HEAD:in.bin > "$RUNNER_TEMP/more.bin" && once "$RUNNER_TEMP/more.bin"
+        IDLE=0
+    else
+        sleep 8
+        IDLE=$((IDLE + 8))
+    fi
+done
+echo "That's it."
